@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ПКГ · Алгоритмы отсечения</title>
+    <link rel="stylesheet" href="src/style.css">
+    <script defer src="src/geometry.js"></script>
+    <script defer src="src/polygon.js"></script>
+    <script defer src="src/spatial.js"></script>
+    <script defer src="src/examples.js"></script>
+    <script defer src="src/painter.js"></script>
+    <script defer src="src/app.js"></script>
+</head>
+<body>
+    <main>
+        <header class="page-header">
+            <div>
+                <h1>Алгоритмы отсечения</h1>
+            </div>
+            <nav aria-label="Режим работы">
+                <button type="button" class="tab active" data-mode="lines" aria-pressed="true">Отрезки</button>
+                <button type="button" class="tab" data-mode="polygons" aria-pressed="false">Многоугольники</button>
+                <button type="button" class="tab" data-mode="bulk" aria-pressed="false">500 000 отрезков</button>
+            </nav>
+        </header>
+
+        <div class="workspace">
+            <aside class="card controls">
+                <form id="window-form">
+                    <fieldset>
+                        <legend>Границы окна</legend>
+                        <div class="coordinates">
+                            <label>Левая, X <input type="text" inputmode="decimal" id="xmin" value="-5"></label>
+                            <label>Правая, X <input type="text" inputmode="decimal" id="xmax" value="5"></label>
+                            <label>Нижняя, Y <input type="text" inputmode="decimal" id="ymin" value="-4"></label>
+                            <label>Верхняя, Y <input type="text" inputmode="decimal" id="ymax" value="4"></label>
+                        </div>
+                        <button type="submit" class="secondary wide">Применить границы</button>
+                    </fieldset>
+                </form>
+
+                <section id="lines-controls" class="mode-controls">
+                    <h2>Отрезки</h2>
+                    <label class="stack">Метод
+                        <select id="line-method">
+                            <option value="cohenSutherland">Сазерленд–Коэн</option>
+                            <option value="liangBarsky">Лианг–Барски</option>
+                        </select>
+                    </label>
+                    <label class="stack">Пример
+                        <select id="line-example"><option value="all">Все контрольные случаи</option></select>
+                    </label>
+                    <details>
+                        <summary>Ввод координат и файл</summary>
+                        <label class="stack">Один отрезок на строку
+                            <textarea id="line-data" rows="5" spellcheck="false" aria-describedby="line-format"></textarea>
+                        </label>
+                        <p id="line-format" class="hint">Порядок координат — X₁ Y₁ X₂ Y₂</p>
+                        <button type="button" id="apply-lines" class="primary wide">Построить отрезки</button>
+                        <label for="line-file" class="file-label">Загрузить .txt</label>
+                        <input type="file" id="line-file" accept=".txt,text/plain">
+                        <a class="example-link" href="examples/segments.txt" download>Скачать пример файла</a>
+                    </details>
+                </section>
+
+                <section id="polygons-controls" class="mode-controls" hidden>
+                    <h2>Многоугольники</h2>
+                    <label class="stack">Метод
+                        <select id="polygon-method">
+                            <option value="weiler">Уайлер–Атертон</option>
+                            <option value="convex">Сазерленд–Ходжман (выпуклый)</option>
+                        </select>
+                    </label>
+                    <label class="stack">Пример
+                        <select id="polygon-example"></select>
+                    </label>
+                    <details>
+                        <summary>Ввод вершин</summary>
+                        <label class="stack">Один контур на строку
+                            <textarea id="polygon-data" rows="5" spellcheck="false" aria-describedby="polygon-format"></textarea>
+                        </label>
+                        <p id="polygon-format" class="hint">Пример — −3 −2; 3 −2; 0 3</p>
+                        <button type="button" id="apply-polygon" class="primary wide">Построить контуры</button>
+                    </details>
+                </section>
+
+                <section id="bulk-controls" class="mode-controls" hidden>
+                    <h2>Четверичное дерево</h2>
+                    <label class="stack">Метод
+                        <select id="bulk-method">
+                            <option value="cohenSutherland">Сазерленд–Коэн</option>
+                            <option value="liangBarsky">Лианг–Барски</option>
+                        </select>
+                    </label>
+                    <label class="stack">Предел глубины
+                        <select id="tree-depth">
+                            <option value="0">0 · только AABB</option>
+                            <option value="2">2</option><option value="4">4</option>
+                            <option value="6">6</option><option value="8" selected>8</option><option value="10">10</option>
+                        </select>
+                    </label>
+                    <button class="primary wide" type="button" id="build-bulk">Создать 500 000 отрезков</button>
+                    <label class="check motion"><input id="animate" type="checkbox" disabled> Движение окна</label>
+                    <button class="secondary wide" type="button" id="compare-bulk" disabled>Сравнить методы</button>
+                </section>
+                <p id="notice" class="notice" role="status" hidden></p>
+            </aside>
+
+            <section class="view card" aria-label="Координатная плоскость">
+                <div class="view-header">
+                    <div class="legend">
+                        <span><i class="legend-window"></i>Окно</span>
+                        <span><i class="legend-original"></i>Исходные</span>
+                        <span><i class="legend-result"></i>Видимая часть</span>
+                    </div>
+                    <button id="reset-view" class="secondary compact" type="button">Сбросить вид</button>
+                </div>
+                <canvas id="scene" aria-label="Координатная плоскость с исходной геометрией и результатом отсечения"></canvas>
+                <div class="view-footer">
+                    <p class="hint">Колесо меняет масштаб. Перетаскивайте окно за центр или границу, отрезок за конец или линию, сетку за свободное место.</p>
+                    <output id="pointer">X — · Y —</output>
+                </div>
+            </section>
+        </div>
+
+        <section class="card result-card" aria-labelledby="results-title">
+            <div class="result-header">
+                <h2 id="results-title">Результаты</h2>
+                <p id="result-summary"></p>
+            </div>
+            <div id="line-results" class="table-wrap">
+                <table>
+                    <thead><tr><th>Алгоритм</th><th>Видимо</th><th>Умножений</th><th>Делений</th></tr></thead>
+                    <tbody id="line-stats"></tbody>
+                </table>
+            </div>
+            <div id="polygon-results" class="table-wrap" hidden>
+                <table>
+                    <thead><tr><th>Часть контура</th><th>Вершин</th><th>Площадь</th><th>Координаты</th></tr></thead>
+                    <tbody id="polygon-stats"></tbody>
+                </table>
+            </div>
+            <div id="bulk-results" hidden>
+                <dl id="bulk-metrics" class="metrics">
+                    <div><dt>Проверено габаритов</dt><dd id="metric-tested">—</dd></div>
+                    <div><dt>Кандидатов после AABB</dt><dd id="metric-candidates">—</dd></div>
+                    <div><dt>Отсечение, мс</dt><dd id="metric-query">—</dd></div>
+                    <div><dt>Расчёт и отрисовка, мс</dt><dd id="metric-draw">—</dd></div>
+                    <div><dt>Кадров/с при движении</dt><dd id="metric-fps">—</dd></div>
+                </dl>
+                <div id="bulk-comparison" class="table-wrap" hidden>
+                    <table>
+                        <caption id="comparison-caption">Сравнение на общих положениях окна</caption>
+                        <thead><tr><th>Алгоритм</th><th>Видимо за серию</th><th>Умножений</th><th>Делений</th><th>мс на запрос</th></tr></thead>
+                        <tbody id="bulk-stats"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
